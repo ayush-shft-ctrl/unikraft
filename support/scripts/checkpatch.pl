@@ -643,6 +643,12 @@ foreach my $entry (@link_tags) {
 }
 $link_tags_search = "(?:${link_tags_search})";
 
+our $unikraft_invalid_trailers = qr{(?xi:
+	Reviewed-by:|
+	Approved-by:|
+	Github-Pull-Request:
+)};
+
 our $tracing_logging_tags = qr{(?xi:
 	[=-]*> |
 	<[=-]* |
@@ -3019,8 +3025,17 @@ sub process {
 			$reported_maintainer_file = 1;
 		}
 
+		if (!$file && !$in_header_lines && $realfile eq '' &&
+		    !$has_patch_separator &&
+		    $line =~ /^\s*($unikraft_invalid_trailers)/i) {
+			if (ERROR("UNIKRAFT_INVALID_TRAILER",
+				  "Remove trailer '$1' before submitting\n" .
+				  $herecurr) &&
+			    $fix) {
+				fix_delete_line($fixlinenr, $rawline);
+			}
 # Check signature styles
-		if (!$in_header_lines &&
+		} elsif (!$in_header_lines &&
 		    $line =~ /^(\s*)([a-z0-9_-]+by:|$signature_tags)(\s*)(.*)/i &&
 		    $line !~ /^GitHub\s*/i) {
 			my $space_before = $1;
@@ -3302,6 +3317,7 @@ sub process {
 					# filename then :
 		      $line =~ /^\s*(?:Fixes:|$link_tags_search|$signature_tags)/i ||
 					# A Fixes:, link or signature tag line
+		      $line =~ /^\s*$unikraft_invalid_trailers/i ||
 		      $commit_log_possible_stack_dump)) {
 			WARN("COMMIT_LOG_LONG_LINE",
 			     "Prefer a maximum 75 chars per line (possible unwrapped commit description?)\n" . $herecurr);
